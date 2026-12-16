@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs the repo verify before every commit. Enable once per clone: git config core.hooksPath .githooks
+exec node scripts/check.mjs

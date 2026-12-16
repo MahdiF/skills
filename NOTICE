@@ -1,0 +1,19 @@
+skills
+Copyright (c) 2026 Mahdi Farra. Released under the MIT License (see LICENSE).
+
+CREDITS
+
+The design-lab viewer's bottom pill, its number and arrow keys, and the ?v=N link follow the
+picker in Emil Kowalski's "prototype" skill, part of "Skills For Designers and Engineers":
+https://github.com/emilkowalski/skills (MIT License, Copyright (c) 2026 Emil Kowalski).
+No code was copied from it; the viewer here was written separately.
+
+The motion floor in design-lab's contract (curves, durations, press feedback, reduced motion)
+follows Emil Kowalski's published animation guidance in the same repository.
+
+This repository is not affiliated with or endorsed by Emil Kowalski.
+
+THE EXAMPLE
+
+The README image shows six landing pages for Ebbshore, a fictional product invented to demo these
+skills. The pages were written by agents running design-lab.

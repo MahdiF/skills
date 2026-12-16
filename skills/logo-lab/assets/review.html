@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Logo review</title>
+<link rel="icon" href="data:," />
+<!--
+  logo-lab review page for image-model sheets. Copy it next to a review.json and serve the folder
+  (node serve.mjs <port>): the page cuts every numbered option out of each sheet in the browser
+  (no installs) and shows it where a logo has to live: browser tabs at real 16 and 32px on light
+  and dark, an app icon, one color, and beside the wordmark. Star the ones worth keeping; the
+  shortlist shows them side by side at 16px.
+
+  review.json:
+  {
+    "name": "Ebbshore",                     // shown in the title
+    "wordmark": "Ebbshore",                 // set beside the mark in the lockup
+    "font": "Inter, system-ui, sans-serif", // the lockup's font (optional)
+    "colors": { "brand": "#1E6E73", "lifted": "#6FD3C9", "ink": "#1F1F1F", "paper": "#F3EDE2" },
+    "sheets": [ { "src": "sheets/r1.jpg", "grid": [4, 4], "first": 1, "label": "Round 1",
+                  "chips": false } ],       // true when each tile carries a small icon preview, bottom right
+    "tile": { "number": true, "wordmark": true },  // what each tile carries besides the symbol
+    "wordOnly": [7],                        // options that are only a wordmark: keep the whole drawing
+    "names": { "1": "Tide post" },          // optional, shown under the number
+    "picked": 3                             // optional: marked as the pick
+  }
+
+  For scripts (fit-check.mjs): window.logoLab.ready, .ids(), .cutout(id, size) and .mask(id, size)
+  return PNG data URLs of the cut symbol, centered in a square, long side filling it.
+-->
+<style>
+  :root {
+    --bg: #F6F5F2; --card: #FFFFFF; --text: #1A1A1A; --muted: #6B6B6B; --line: rgba(0,0,0,0.08);
+    --tab-light: #DEE1E6; --tab-light-active: #FFFFFF; --tab-dark: #202124; --tab-dark-active: #35363A;
+    --accent: #1A1A1A; --radius: 14px;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121212; --card: #1C1C1C; --text: #EDEDED; --muted: #9A9A9A; --line: rgba(255,255,255,0.09); --accent: #EDEDED; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: clip; }
+  button { font: inherit; color: inherit; }
+  header { padding: 28px 16px 8px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 16px 4px; max-width: 1200px; margin: 0 auto; }
+  .chipbtn { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 0 14px; min-height: 36px; cursor: pointer; }
+  .chipbtn[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: transparent; }
+  main { max-width: 1200px; margin: 0 auto; padding: 8px 16px 64px; }
+  .shortlist { margin: 10px 0 18px; padding: 14px; background: var(--card); border-radius: var(--radius); border: 1px solid var(--line); }
+  .shortlist h2, .detail h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr)); gap: 12px; }
+  .card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; cursor: pointer; text-align: left; display: block; width: 100%; }
+  .card:focus-visible, .chipbtn:focus-visible, .star:focus-visible, .nav button:focus-visible { outline: 2px solid #3B82F6; outline-offset: 2px; }
+  .card.picked { box-shadow: 0 0 0 2px var(--brand, #F44C2A); }
+  .num { font: 600 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .nm { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; margin-top: 2px; }
+  .hero { display: grid; place-items: center; aspect-ratio: 1; margin: 8px 0; border-radius: 10px; background: var(--paper, #FAF8F7); }
+  .hero canvas { width: 70%; height: auto; }
+  .minis { display: flex; align-items: center; gap: 6px; }
+  .tabmini { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 6px; }
+  .tabmini.l { background: var(--tab-light-active); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.1); }
+  .tabmini.d { background: var(--tab-dark-active); }
+  .px16 { width: 16px; height: 16px; image-rendering: auto; }
+  .star { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; background: none; cursor: pointer; font-size: 20px; line-height: 1; color: var(--muted); }
+  .star[aria-pressed="true"] { color: #E8A317; }
+  .strip { display: flex; align-items: flex-end; gap: 2px; padding: 8px 8px 0; border-radius: 10px; overflow: hidden; }
+  .strip.l { background: var(--tab-light); } .strip.d { background: var(--tab-dark); }
+  .tab { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 8px 8px 0 0; font-size: 12px; flex: 0 1 200px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .strip.l .tab { background: var(--tab-light-active); color: #1F1F1F; } .strip.d .tab { background: var(--tab-dark-active); color: #E8EAED; }
+  .tab .t { overflow: hidden; text-overflow: ellipsis; }
+  .shortrow { display: grid; gap: 6px; }
+  /* detail */
+  dialog { border: 0; padding: 0; width: min(760px, 100vw); max-width: 100vw; max-height: 100dvh; background: var(--bg); color: var(--text); border-radius: 18px; }
+  dialog::backdrop { background: rgba(0,0,0,0.45); }
+  @media (max-width: 600px) { dialog { border-radius: 0; height: 100dvh; } }
+  .detail { padding: 16px; overflow-x: clip; }
+  .dhead { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; background: var(--bg); padding: 4px 0 10px; z-index: 1; }
+  .dhead .title { flex: 1; min-width: 0; }
+  .dhead .num { font-size: 18px; }
+  .nav { display: flex; gap: 6px; }
+  .nav button { min-width: 44px; min-height: 44px; border: 1px solid var(--line); background: var(--card); border-radius: 12px; cursor: pointer; }
+  .sec { margin: 18px 0; }
+  .big { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .big > div { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; min-width: 0; overflow: hidden; }
+  .big canvas { width: 62%; height: auto; }
+  .row { display: grid; gap: 8px; }
+  .icons { display: flex; gap: 14px; flex-wrap: wrap; }
+  .wall { display: flex; gap: 18px; align-items: flex-end; padding: 18px; border-radius: 14px; flex: 1 1 260px; }
+  .app { display: grid; justify-items: center; gap: 6px; font-size: 11px; }
+  .app .ic { display: grid; place-items: center; border-radius: 22.5%; overflow: hidden; }
+  .lock { display: flex; align-items: center; gap: 0.32em; padding: 26px 22px; border-radius: 14px; font-weight: 700; letter-spacing: -0.02em; overflow: hidden; }
+  .lock canvas { height: 1.05em; width: auto; }
+  .tile img { width: 100%; max-width: 360px; border-radius: 12px; display: block; }
+  .zoom { display: flex; gap: 10px; flex-wrap: wrap; }
+  .zoom figure { margin: 0; display: grid; gap: 4px; font-size: 11px; color: var(--muted); }
+  .zoom canvas { width: 128px; height: 128px; image-rendering: pixelated; border-radius: 8px; }
+  .err { padding: 16px; color: #B42318; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Logo review</h1>
+  <p class="sub" id="sub">Cutting the options out of the sheets.</p>
+</header>
+<div class="filters" id="filters" role="toolbar" aria-label="Filter"></div>
+<main>
+  <section class="shortlist" id="shortlist" hidden>
+    <h2>Shortlist at real 16px</h2>
+    <div class="shortrow" id="shortrows"></div>
+  </section>
+  <div class="grid" id="grid"></div>
+</main>
+<dialog id="dlg" aria-label="Option detail"><div class="detail" id="detail"></div></dialog>
+<script>
+(async () => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  let cfg;
+  try { cfg = await (await fetch("review.json", { cache: "no-store" })).json(); }
+  catch (e) { $("#sub").outerHTML = `<p class="err">Could not read review.json. Serve this folder over http (node serve.mjs 8750); a page opened as a file cannot read its sheets.</p>`; return; }
+  const C = Object.assign({ brand: "#111111", lifted: "#EDEDED", ink: "#111111", paper: "#FAF8F7" }, cfg.colors || {});
+  document.documentElement.style.setProperty("--brand", C.brand);
+  document.documentElement.style.setProperty("--paper", C.paper);
+  const tileCfg = Object.assign({ number: true, wordmark: true }, cfg.tile || {});
+  const wordOnly = new Set(cfg.wordOnly || []);
+  const names = cfg.names || {};
+  const KEY = `logo-review:${location.pathname}:stars`;
+  const stars = new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));
+  document.title = `${cfg.name || "Logo"} · logo review`;
+  $("#title").textContent = `${cfg.name || "Logo"} · logo review`;
+
+  const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(src)); i.src = src; });
+  const hex = (h) => { const n = parseInt(h.replace("#", ""), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+
+  // ---- cutting: background from the tile's median, the ID number and icon preview masked,
+  // the wordmark dropped (the last band of ink), the rest flood-filled from the edges.
+  function median(vals) { vals.sort((a, b) => a - b); return vals[vals.length >> 1]; }
+  function cutTile(ctx, x0, y0, T, opt) {
+    const img = ctx.getImageData(x0, y0, T, T), d = img.data, W = T;
+    const px = (x, y) => (y * W + x) * 4;
+    const rs = [], gs = [], bs = [];
+    for (let y = Math.floor(T * 0.15); y < T * 0.95; y += 7) for (let x = Math.floor(T * 0.05); x < T * 0.95; x += 7) { const i = px(x, y); rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]); }
+    const bg = [median(rs), median(gs), median(bs)];
+    const X0 = Math.floor(T * 0.05), X1 = Math.ceil(T * 0.95), Y0 = Math.floor(T * 0.08), Y1 = Math.ceil(T * 0.95);
+    const w = X1 - X0, h = Y1 - Y0;
+    const diff = new Float32Array(w * h), rgb = new Float32Array(w * h * 3);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = px(x + X0, y + Y0), k = y * w + x;
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      const ax = x + X0, ay = y + Y0;
+      const inNumber = tileCfg.number && ax < T * 0.24 && ay < T * 0.17;
+      const inChip = opt.chips && ax > T * 0.72 && ay > T * 0.70;
+      if (inNumber || inChip) { r = bg[0]; g = bg[1]; b = bg[2]; }
+      rgb[k * 3] = r; rgb[k * 3 + 1] = g; rgb[k * 3 + 2] = b;
+      diff[k] = Math.max(Math.abs(r - bg[0]), Math.abs(g - bg[1]), Math.abs(b - bg[2]));
+    }
+    // bands of ink rows; drop the last one (the wordmark) unless the option is only a wordmark
+    const rows = [];
+    for (let y = 0; y < h; y++) { let n = 0; for (let x = 0; x < w; x++) if (diff[y * w + x] > 40) n++; if (n > 0) rows.push(y); }
+    if (!rows.length) return null;
+    const gap = Math.max(6, T * 0.016), bands = [];
+    let b0 = rows[0], prev = rows[0];
+    for (const r of rows.slice(1)) { if (r - prev > gap) { bands.push([b0, prev + 1]); b0 = r; } prev = r; }
+    bands.push([b0, prev + 1]);
+    const keepAll = wordOnly.has(opt.id) || !tileCfg.wordmark || bands.length < 2;
+    const ya = Math.max(0, bands[0][0] - 4), yb = Math.min(h, (keepAll ? bands[bands.length - 1][1] : bands[bands.length - 2][1]) + 4);
+    // flood fill the near-background from the band's edges
+    const H = yb - ya, out = new Uint8Array(w * H), stack = [];
+    const near = (k) => diff[(ya * w) + k] < 28;
+    const push = (x, y) => { const k = y * w + x; if (!out[k] && near(k)) { out[k] = 1; stack.push(k); } };
+    for (let x = 0; x < w; x++) { push(x, 0); push(x, H - 1); }
+    for (let y = 0; y < H; y++) { push(0, y); push(w - 1, y); }
+    while (stack.length) { const k = stack.pop(), x = k % w, y = (k / w) | 0;
+      if (x > 0) push(x - 1, y); if (x < w - 1) push(x + 1, y); if (y > 0) push(x, y - 1); if (y < H - 1) push(x, y + 1); }
+    // enclosed background (inside an outline heart, an eye): background too; true white stays (a knockout)
+    for (let k = 0; k < w * H; k++) { const g = (ya * w) + k; const mn = Math.min(rgb[g * 3], rgb[g * 3 + 1], rgb[g * 3 + 2]); if (diff[g] < 9 && mn < 251) out[k] = 1; }
+    const alpha = new Float32Array(w * H);
+    let minx = w, miny = H, maxx = -1, maxy = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) {
+      const k = y * w + x; if (out[k]) continue;
+      let edge = false;
+      for (let dy = -2; dy <= 2 && !edge; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < H && out[yy * w + xx]) { edge = true; break; } }
+      const a = edge ? Math.min(1, diff[(ya * w) + k] / 110) : 1;
+      alpha[k] = a;
+      if (a > 0.05) { if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y; }
+    }
+    if (maxx < 0) return null;
+    const cw = maxx - minx + 1, ch = maxy - miny + 1;
+    const color = new ImageData(cw, ch), mask = new ImageData(cw, ch);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const k = (y + miny) * w + (x + minx), g = (ya * w) + k, o = (y * cw + x) * 4, a = alpha[k];
+      for (let c = 0; c < 3; c++) color.data[o + c] = Math.max(0, Math.min(255, bg[c] + (rgb[g * 3 + c] - bg[c]) / Math.max(a, 1e-3)));
+      color.data[o + 3] = a * 255;
+      const white = Math.max(0, Math.min(1, (Math.min(color.data[o], color.data[o + 1], color.data[o + 2]) - 200) / 40));
+      mask.data[o + 3] = a * (1 - white) * 255; // knockouts stay holes in one-color versions
+    }
+    const toCanvas = (id) => { const c = document.createElement("canvas"); c.width = cw; c.height = ch; c.getContext("2d").putImageData(id, 0, 0); return c; };
+    return { color: toCanvas(color), mask: toCanvas(mask), bg };
+  }
+
+  // ---- drawing: a source canvas into a square, long side filling it (minus pad), halving down so 16px stays clean
+  function square(src, size, pad = 0, fill = null, plate = null) {
+    let s = src;
+    if (fill) { const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; const x = c.getContext("2d"); x.drawImage(src, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = fill; x.fillRect(0, 0, c.width, c.height); s = c; }
+    let work = s, ww = s.width, hh = s.height;
+    const target = size * (1 - 2 * pad), scale = target / Math.max(ww, hh);
+    while (ww * scale < work.width / 2 && work.width > 2) { const c = document.createElement("canvas"); c.width = Math.ceil(work.width / 2); c.height = Math.ceil(work.height / 2); const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(work, 0, 0, c.width, c.height); work = c; }
+    const out = document.createElement("canvas"); out.width = out.height = size;
+    const x = out.getContext("2d"); x.imageSmoothingQuality = "high";
+    if (plate) { x.fillStyle = plate; x.fillRect(0, 0, size, size); }
+    const dw = ww * scale, dh = hh * scale;
+    x.drawImage(work, (size - dw) / 2, (size - dh) / 2, dw, dh);
+    return out;
+  }
+  // dark version: the ink parts of a two-color mark turn light, the rest keeps its color
+  function darkVersion(color) {
+    const c = document.createElement("canvas"); c.width = color.width; c.height = color.height;
+    const x = c.getContext("2d"); x.drawImage(color, 0, 0);
+    const id = x.getImageData(0, 0, c.width, c.height), d = id.data, L = hex(C.lifted), ink = hex(C.ink), brand = hex(C.brand);
+    for (let i = 0; i < d.length; i += 4) {
+      const dist = (p) => Math.abs(d[i] - p[0]) + Math.abs(d[i + 1] - p[1]) + Math.abs(d[i + 2] - p[2]);
+      if (dist(ink) < dist(brand)) { d[i] = L[0]; d[i + 1] = L[1]; d[i + 2] = L[2]; }
+      else if (Math.min(d[i], d[i + 1], d[i + 2]) < 200) { d[i] = brand[0]; d[i + 1] = brand[1]; d[i + 2] = brand[2]; }
+    }
+    x.putImageData(id, 0, 0); return c;
+  }
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const icon = (src, css, opts = {}) => {
+    const c = square(src, Math.round(css * dpr), opts.pad || 0, opts.fill, opts.plate);
+    if (opts.fluid) { c.style.width = opts.fluid; c.style.height = "auto"; } else c.style.width = c.style.height = css + "px";
+    return c;
+  };
+
+  // ---- load and cut every sheet
+  const opts = [];
+  for (const sh of cfg.sheets || []) {
+    let im;
+    try { im = await loadImg(sh.src); } catch (e) { $("#sub").textContent = `Could not load ${sh.src}.`; continue; }
+    const [cols, rows] = sh.grid || [4, 4];
+    const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const ctx = c.getContext("2d", { willReadFrequently: true }); ctx.drawImage(im, 0, 0);
+    const T = Math.floor(Math.min(c.width / cols, c.height / rows));
+    for (let i = 0; i < cols * rows; i++) {
+      const id = (sh.first || 1) + i, tx = (i % cols) * T, ty = Math.floor(i / cols) * T;
+      const chips = Array.isArray(sh.chips) ? id >= sh.chips[0] && id <= sh.chips[1] : !!sh.chips;
+      const cut = cutTile(ctx, tx, ty, T, { id, chips });
+      if (!cut) continue;
+      const tile = document.createElement("canvas"); tile.width = tile.height = T; tile.getContext("2d").drawImage(c, tx, ty, T, T, 0, 0, T, T);
+      opts.push({ id, name: names[id] || "", sheet: sh.label || sh.src, tile, ...cut, dark: darkVersion(cut.color) });
+    }
+  }
+  $("#sub").textContent = `${opts.length} options from ${(cfg.sheets || []).length} sheet${(cfg.sheets || []).length === 1 ? "" : "s"}. Tap one to see it in use; star the ones worth keeping.`;
+
+  // ---- grid
+  let filter = "all";
+  const labels = [...new Set(opts.map((o) => o.sheet))];
+  function renderFilters() {
+    const f = $("#filters"); f.innerHTML = "";
+    for (const [k, t] of [["all", "All"], ["stars", "Starred"], ...labels.map((l) => [l, l])]) {
+      const b = el("button", "chipbtn", t); b.type = "button"; b.setAttribute("aria-pressed", String(filter === k));
+      b.onclick = () => { filter = k; renderFilters(); renderGrid(); }; f.appendChild(b);
+    }
+  }
+  const visible = () => opts.filter((o) => filter === "all" || (filter === "stars" ? stars.has(o.id) : o.sheet === filter));
+  function card(o) {
+    const c = el("div", "card" + (cfg.picked === o.id ? " picked" : "")); c.tabIndex = 0; c.setAttribute("role", "button");
+    c.setAttribute("aria-label", `Option ${o.id}${o.name ? ", " + o.name : ""}`);
+    c.appendChild(el("span", "num", String(o.id).padStart(2, "0") + (cfg.picked === o.id ? " · picked" : "")));
+    c.appendChild(el("span", "nm", o.name || "&nbsp;"));
+    const hero = el("div", "hero"); hero.appendChild(icon(o.color, 160, { fluid: "70%" })); c.appendChild(hero);
+    const m = el("div", "minis");
+    const tl = el("span", "tabmini l"); tl.appendChild(icon(o.color, 16)); m.appendChild(tl);
+    const td = el("span", "tabmini d"); td.appendChild(icon(o.dark, 16)); m.appendChild(td);
+    const k = el("span", "tabmini l"); k.appendChild(icon(o.mask, 16, { fill: "#000" })); m.appendChild(k);
+    c.appendChild(m);
+    const s = el("button", "star", stars.has(o.id) ? "★" : "☆"); s.type = "button"; s.setAttribute("aria-pressed", String(stars.has(o.id))); s.setAttribute("aria-label", "Star option " + o.id);
+    s.onclick = (e) => { e.stopPropagation(); toggleStar(o.id); };
+    c.appendChild(s);
+    c.onclick = () => openDetail(o.id);
+    c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(o.id); } };
+    return c;
+  }
+  function renderGrid() { const g = $("#grid"); g.innerHTML = ""; for (const o of visible()) g.appendChild(card(o)); renderShortlist(); }
+  function toggleStar(id) { stars.has(id) ? stars.delete(id) : stars.add(id); localStorage.setItem(KEY, JSON.stringify([...stars])); renderGrid(); if ($("#dlg").open) openDetail(current); }
+  function strip(kind, items) {
+    const s = el("div", "strip " + kind);
+    for (const o of items) { const t = el("div", "tab"); t.appendChild(icon(kind === "l" ? o.color : o.dark, 16)); t.appendChild(el("span", "t", `${String(o.id).padStart(2, "0")} ${cfg.wordmark || cfg.name || ""}`)); s.appendChild(t); }
+    return s;
+  }
+  function renderShortlist() {
+    const list = opts.filter((o) => stars.has(o.id)), box = $("#shortlist");
+    box.hidden = !list.length; if (!list.length) return;
+    const r = $("#shortrows"); r.innerHTML = ""; r.appendChild(strip("l", list)); r.appendChild(strip("d", list));
+  }
+
+  // ---- detail
+  let current = null;
+  function sec(title, body) { const s = el("section", "sec"); s.appendChild(el("h3", null, title)); s.appendChild(body); return s; }
+  function openDetail(id) {
+    const i = opts.findIndex((o) => o.id === id); if (i < 0) return;
+    const o = opts[i]; current = id;
+    const d = $("#detail"); d.innerHTML = "";
+    const head = el("div", "dhead");
+    const t = el("div", "title"); t.appendChild(el("span", "num", `${String(o.id).padStart(2, "0")}`)); t.appendChild(el("span", "nm", `${o.name || o.sheet}${cfg.picked === o.id ? " · picked" : ""}`));
+    head.appendChild(t);
+    const nav = el("div", "nav");
+    const b = (label, aria, fn) => { const x = el("button", null, label); x.type = "button"; x.setAttribute("aria-label", aria); x.onclick = fn; return x; };
+    nav.appendChild(b(stars.has(o.id) ? "★" : "☆", "Star", () => toggleStar(o.id)));
+    nav.appendChild(b("←", "Previous", () => openDetail(opts[(i - 1 + opts.length) % opts.length].id)));
+    nav.appendChild(b("→", "Next", () => openDetail(opts[(i + 1) % opts.length].id)));
+    nav.appendChild(b("✕", "Close", () => $("#dlg").close()));
+    head.appendChild(nav); d.appendChild(head);
+
+    const big = el("div", "big");
+    const a = el("div"); a.style.background = C.paper; a.appendChild(icon(o.color, 320, { fluid: "62%" })); big.appendChild(a);
+    const bd = el("div"); bd.style.background = C.ink; bd.appendChild(icon(o.dark, 320, { fluid: "62%" })); big.appendChild(bd);
+    d.appendChild(big);
+
+    const tabs = el("div", "row"); tabs.appendChild(strip("l", [o])); tabs.appendChild(strip("d", [o]));
+    d.appendChild(sec("Browser tabs, real size", tabs));
+
+    const zoom = el("div", "zoom");
+    for (const [src, label, bgc] of [[o.color, "16px light", "#FFFFFF"], [o.dark, "16px dark", "#35363A"], [o.color, "32px light", "#FFFFFF"]]) {
+      const n = label.startsWith("16") ? 16 : 32, c = square(src, n, 0, null, bgc); c.style.width = c.style.height = "128px";
+      const f = el("figure"); f.appendChild(c); f.appendChild(el("figcaption", null, label + ", magnified")); zoom.appendChild(f);
+    }
+    d.appendChild(sec("The pixels", zoom));
+
+    const icons = el("div", "icons");
+    for (const [wall, plate, src, fill] of [["#E9E4DA", "#FFFFFF", o.color, null], ["#0B0B0C", C.brand, o.mask, "#FFFFFF"]]) {
+      const w = el("div", "wall"); w.style.background = wall;
+      for (const s of [60, 40]) { const ap = el("div", "app"); ap.style.color = wall === "#0B0B0C" ? "#EEE" : "#222";
+        const ic = el("div", "ic"); ic.style.width = ic.style.height = s + "px"; ic.appendChild(icon(src, s, { pad: 0.18, plate, fill })); ap.appendChild(ic); ap.appendChild(el("span", null, cfg.wordmark || cfg.name || "")); w.appendChild(ap); }
+      icons.appendChild(w);
+    }
+    d.appendChild(sec("App icon", icons));
+
+    const mono = el("div", "big");
+    const mk = el("div"); mk.style.background = "#FFFFFF"; mk.appendChild(icon(o.mask, 240, { fill: "#000000", fluid: "56%" })); mono.appendChild(mk);
+    const mw = el("div"); mw.style.background = "#000000"; mw.appendChild(icon(o.mask, 240, { fill: "#FFFFFF", fluid: "56%" })); mono.appendChild(mw);
+    d.appendChild(sec("One color", mono));
+
+    const locks = el("div", "row");
+    for (const [bgc, fg, src] of [[C.paper, C.ink, o.color], [C.ink, "#FFFFFF", o.dark]]) {
+      const l = el("div", "lock"); l.style.background = bgc; l.style.color = fg; l.style.fontFamily = cfg.font || "system-ui, sans-serif";
+      l.style.fontSize = "clamp(30px, 8vw, 52px)";
+      const s = square(src, 256); s.style.height = "1.05em"; s.style.width = "1.05em"; l.appendChild(s); l.appendChild(el("span", null, cfg.wordmark || cfg.name || "")); locks.appendChild(l);
+    }
+    d.appendChild(sec("Beside the name", locks));
+
+    const tl = el("div", "tile"); const ti = new Image(); ti.alt = `Option ${o.id} as generated`; ti.src = o.tile.toDataURL("image/jpeg", 0.85); tl.appendChild(ti);
+    d.appendChild(sec("As generated", tl));
+    if (!$("#dlg").open) $("#dlg").showModal();
+    d.scrollTop = 0;
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!$("#dlg").open || e.target.closest("input, textarea")) return;
+    const i = opts.findIndex((o) => o.id === current);
+    if (e.key === "ArrowRight") openDetail(opts[(i + 1) % opts.length].id);
+    if (e.key === "ArrowLeft") openDetail(opts[(i - 1 + opts.length) % opts.length].id);
+    if (e.key.toLowerCase() === "s") toggleStar(current);
+  });
+
+  renderFilters(); renderGrid();
+  const want = Number(new URLSearchParams(location.search).get("o"));
+  if (want) openDetail(want);
+
+  // ---- for scripts
+  const byId = (id) => opts.find((o) => o.id === Number(id));
+  window.logoLab = {
+    ready: Promise.resolve(true),
+    ids: () => opts.map((o) => o.id),
+    cutout: (id, size = 512) => square(byId(id).color, size).toDataURL("image/png"),
+    mask: (id, size = 512) => square(byId(id).mask, size, 0, "#000000").toDataURL("image/png"),
+  };
+  document.documentElement.dataset.ready = "1";
+})();
+</script>
+</body>
+</html>

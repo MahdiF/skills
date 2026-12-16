@@ -1,0 +1,142 @@
+<!doctype html>
+<!--
+  design-lab COMPONENT PACK: the starter for a variant whose subject is a small UI piece (a popover, a
+  menu, a toast, a button, a card, a form). Contract: references/contract.md §3.
+
+  The component renders FULL SIZE inside a mock of the page it will really live on, never floating on a
+  blank canvas. The agent copies this whole file into its variant, then:
+    1. restyles the mock page (§A) to match the real product: its header, its content, its colors;
+       real thumbnails or copy from the repo where they exist, plain blocks where they don't;
+    2. replaces the example component (§B, a subscribe popover) with its own direction;
+    3. keeps §C, the helpers, as they are: `autoOpenOnce` and `bindTrigger` carry the lab's rules.
+  The result is still ONE self-contained file. Every visual decision stays in :root custom properties.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Component pack starter</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        /* house motion (contract §1, motion floor) */
+        --motion-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --motion-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+        --enter: 200ms;
+        --exit: 150ms;
+        --press: 160ms;
+        /* the mock page — restyle to the real product */
+        --bg: #faf8f7;
+        --ink: #1d1a18;
+        --mut: color-mix(in oklch, var(--ink) 60%, transparent);
+        --line: color-mix(in oklch, var(--ink) 10%, transparent);
+        --card: #ffffff;
+        --acc: #f44c2a;
+        --acc-ink: #ffffff;
+        --radius: 10px;
+        --ctl-h: 28px;
+        --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        --pad: clamp(16px, 4vw, 40px);
+        /* the component — the variant's own direction */
+        --pop-w: 320px;
+        --pop-pad: 16px;
+        --pop-shadow: 0 2px 4px -1px rgb(0 0 0 / 6%), 0 8px 16px -4px rgb(0 0 0 / 8%), 0 16px 32px -8px rgb(0 0 0 / 10%);
+      }
+      * { box-sizing: border-box; margin: 0; }
+      body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font); overflow-x: clip; }
+      button, input { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+
+      /* ── §A The mock page: header + content, at real scale ── */
+      .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px;
+             height: 56px; padding: 0 var(--pad); background: var(--bg); border-bottom: 1px solid var(--line); }
+      .lockup { font-weight: 800; letter-spacing: -0.03em; font-size: 18px; margin-right: auto; }
+      .btn { height: var(--ctl-h); padding: 0 12px; border-radius: 7px; font-size: 12px; font-weight: 550;
+             border: 1px solid var(--line); background: var(--card);
+             transition: transform var(--press) var(--motion-out), background-color 150ms ease; }
+      .btn:active { transform: scale(0.97); }               /* every press answers */
+      .btn.primary { background: var(--acc); color: var(--acc-ink); border-color: transparent; }
+      .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding: 24px var(--pad) 64px; }
+      .card { aspect-ratio: 16 / 10; border-radius: var(--radius); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+      @media (max-width: 720px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+      @media (pointer: coarse) { .btn { position: relative; } .btn::after { content: ""; position: absolute; inset: -8px; } } /* 44px hit area */
+
+      /* ── §B The component (example: a popover grown from its trigger) ── */
+      .anchor { position: relative; }
+      .pop {
+        position: absolute; right: 0; top: calc(100% + 8px); width: min(var(--pop-w), calc(100vw - 24px));
+        padding: var(--pop-pad); border-radius: 12px; background: var(--card); box-shadow: var(--pop-shadow), 0 0 0 1px var(--line);
+        transform-origin: calc(100% - 20px) 0;               /* grows from the trigger */
+        opacity: 0; transform: translateY(-4px) scale(0.96); visibility: hidden;
+        transition: opacity var(--exit) var(--motion-out), transform var(--exit) var(--motion-out), visibility 0s linear var(--exit);
+      }
+      .pop[data-open] {                                      /* transitions, not keyframes: a re-open retargets */
+        opacity: 1; transform: none; visibility: visible;
+        transition: opacity var(--enter) var(--motion-out), transform var(--enter) var(--motion-out), visibility 0s;
+      }
+      .pop h2 { font-size: 15px; letter-spacing: -0.01em; }
+      .pop p { color: var(--mut); font-size: 13px; margin-top: 2px; }
+      .pop form { display: flex; gap: 8px; margin-top: 12px; }
+      .pop input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; }
+      @media (pointer: coarse) { .pop input { font-size: 16px; } } /* or iOS Safari zooms the page */
+      @media (prefers-reduced-motion: reduce) { .pop, .pop[data-open] { transform: none; } } /* keep the fade */
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="lockup">product</div>
+      <button class="btn">Secondary</button>
+      <div class="anchor">
+        <button class="btn primary" id="trigger" aria-expanded="false" aria-controls="pop">Subscribe</button>
+        <div class="pop" id="pop" role="dialog" aria-label="Subscribe" inert>
+          <h2>Stay in the loop.</h2>
+          <p>One short email a week.</p>
+          <form id="form"><input id="email" type="email" placeholder="you@studio.com" aria-label="Email" /><button class="btn primary">Join</button></form>
+        </div>
+      </div>
+    </header>
+    <main class="grid" aria-label="Content">
+      <div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div>
+      <div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div>
+    </main>
+
+    <script>
+      "use strict";
+      // ── §C Helpers: keep these as they are ──
+
+      // Opens the component once, ~600ms after load, so the first look (and the lab's R, which reloads
+      // the variant) shows it in motion. It NEVER moves focus: a focused field would swallow the lab's
+      // flip keys and pop a keyboard on phones. Focus moves only when a person opens it (bindTrigger).
+      function autoOpenOnce(open, delay = 600) {
+        setTimeout(() => open({ focus: false }), delay);
+      }
+      // Wires a trigger: click toggles; Esc and a click outside close and return focus to the trigger.
+      function bindTrigger(trigger, panel, { onOpen = () => {}, focusOnOpen } = {}) {
+        const isOpen = () => panel.hasAttribute("data-open");
+        function open({ focus = true } = {}) {
+          panel.setAttribute("data-open", ""); panel.inert = false;
+          trigger.setAttribute("aria-expanded", "true");
+          onOpen();
+          if (focus && focusOnOpen) focusOnOpen.focus({ preventScroll: true });
+        }
+        function close({ restore = true } = {}) {
+          if (!isOpen()) return;
+          panel.removeAttribute("data-open"); panel.inert = true;
+          trigger.setAttribute("aria-expanded", "false");
+          if (restore && panel.contains(document.activeElement)) trigger.focus();
+        }
+        trigger.addEventListener("click", () => (isOpen() ? close() : open()));
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { close(); e.preventDefault(); } });
+        document.addEventListener("pointerdown", (e) => { if (isOpen() && !panel.contains(e.target) && !trigger.contains(e.target)) close({ restore: false }); });
+        return { open, close, isOpen };
+      }
+
+      // ── the example component's behavior (replace with your direction's) ──
+      const pop = bindTrigger(document.getElementById("trigger"), document.getElementById("pop"), {
+        focusOnOpen: document.getElementById("email"),
+      });
+      document.getElementById("form").addEventListener("submit", (e) => { e.preventDefault(); /* fake submit → success state */ });
+      autoOpenOnce(pop.open);
+    </script>
+  </body>
+</html>

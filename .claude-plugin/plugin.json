@@ -1,0 +1,13 @@
+{
+  "name": "mahdi",
+  "description": "Parallel design exploration for agents: design-lab (pages and components), logo-lab (logos in code or from an image model, judged at 16px) and favicon-kit (ship the favicon set).",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mahdi Farra",
+    "url": "https://mahdif.com"
+  },
+  "homepage": "https://cloco.bz/skills/",
+  "repository": "https://github.com/MahdiF/skills",
+  "license": "MIT",
+  "keywords": ["design", "design-exploration", "logo", "favicon", "prototyping", "agents"]
+}

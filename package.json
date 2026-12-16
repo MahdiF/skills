@@ -1,0 +1,10 @@
+{
+  "name": "mahdif-skills",
+  "private": true,
+  "description": "Tooling for this repo only (the checks). The skills themselves need nothing installed.",
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "fix": "node scripts/check.mjs --fix"
+  }
+}

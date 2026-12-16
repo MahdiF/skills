@@ -1,0 +1,15 @@
+{
+  "name": "mahdif",
+  "description": "Mahdi Farra's skills for designers and engineers.",
+  "owner": {
+    "name": "Mahdi Farra",
+    "url": "https://mahdif.com"
+  },
+  "plugins": [
+    {
+      "name": "mahdi",
+      "source": "./",
+      "description": "Parallel design exploration for agents: design-lab (pages and components), logo-lab (logos in code or from an image model, judged at 16px) and favicon-kit (ship the favicon set)."
+    }
+  ]
+}
