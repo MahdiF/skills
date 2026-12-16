@@ -9,7 +9,7 @@ a live demo, are at https://cloco.bz/skills/ (another repo). Read this before ch
   skill must work on its own, installed alone, on any machine.
 - `skills/design-lab/assets/shell.html` and `serve.mjs` are **the master copy of the viewer**.
   logo-lab ships byte-identical copies. After editing either, run `npm run fix` (it copies them).
-- `.github/hero.webp`: the README image.
+- `.github/skills.webp`: the README image. It shows every skill, with equal space.
 - `.claude-plugin/`: the Claude Code plugin manifests. The `npx skills` CLI finds `skills/` on its
   own.
 

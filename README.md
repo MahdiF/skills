@@ -2,7 +2,7 @@
 
 Skills that make real options, then judge them. The ones I use in Claude Code, free and open source.
 
-<a href="https://cloco.bz/skills/"><img src=".github/hero.webp" width="100%" alt="Six landing page directions for Ebbshore, a fictional sea-swimming app, flipping in the Design Lab viewer." /></a>
+<a href="https://cloco.bz/skills/"><img src=".github/skills.webp" width="100%" alt="The three skills. Logo Lab: six logo options with one picked. Favicon Kit: the logo in a light and a dark browser tab, and as a home screen icon. Design Lab: six landing page directions with one picked." /></a>
 
 **[See how each one works, with examples: cloco.bz/skills](https://cloco.bz/skills/)**
 
